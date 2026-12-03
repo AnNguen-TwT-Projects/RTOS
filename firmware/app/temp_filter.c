@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "temp_filter.h"
 
 void tf_reset(tf_t *f) {

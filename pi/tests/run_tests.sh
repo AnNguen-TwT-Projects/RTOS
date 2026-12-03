@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 # Build and run every pi/tests/test_*.c on the host with gcc. Shares frame.c with the firmware.
 cd "$(dirname "$0")" || exit 1
 rc=0

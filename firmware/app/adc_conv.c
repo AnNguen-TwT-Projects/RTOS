@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "adc_conv.h"
 
 #define ADC_MIN_VALID 2u

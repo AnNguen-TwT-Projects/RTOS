@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_FAKES_H
 #define PI_FAKES_H
 #include <string.h>

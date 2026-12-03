@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef SAMPLE_LOG_H
 #define SAMPLE_LOG_H
 #include <stdint.h>

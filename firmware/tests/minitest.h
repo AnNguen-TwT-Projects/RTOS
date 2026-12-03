@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef MINITEST_H
 #define MINITEST_H
 #include <stdio.h>

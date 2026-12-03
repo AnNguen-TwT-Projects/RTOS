@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef ADC_CONV_H
 #define ADC_CONV_H
 #include <stdint.h>

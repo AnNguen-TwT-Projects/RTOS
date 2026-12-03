@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef ECHO_H
 #define ECHO_H
 #include <stdint.h>

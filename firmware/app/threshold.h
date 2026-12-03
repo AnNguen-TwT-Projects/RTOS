@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef THRESHOLD_H
 #define THRESHOLD_H
 #include <stdint.h>

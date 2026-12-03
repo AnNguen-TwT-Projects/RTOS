@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_CLOCK_H
 #define PI_CLOCK_H
 #include <stdint.h>

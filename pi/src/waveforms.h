@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_WAVEFORMS_H
 #define PI_WAVEFORMS_H
 #include <stddef.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "minitest.h"
 #include "adc_conv.h"
 

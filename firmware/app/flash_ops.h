@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef FLASH_OPS_H
 #define FLASH_OPS_H
 #include <stdint.h>

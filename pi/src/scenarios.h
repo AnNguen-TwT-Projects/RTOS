@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_SCENARIOS_H
 #define PI_SCENARIOS_H
 #include <stddef.h>

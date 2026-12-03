@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* HIL runner for the Raspberry Pi.
  *   ./hil --mode dac --out docs/results/2026-12-10 --la-csv capture.vcd --stm-rx-ok N --stm-crc-err M
  *   ./hil --mode lm35 --ref 25.0

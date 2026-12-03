@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef FAKE_FLASH_H
 #define FAKE_FLASH_H
 #include <stdint.h>

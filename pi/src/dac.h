@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_DAC_H
 #define PI_DAC_H
 #include <stddef.h>

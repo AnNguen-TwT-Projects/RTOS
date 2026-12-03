@@ -29,3 +29,7 @@ Bật I2C và UART (`/dev/serial0`) trên Pi. Mặc định ALERT_OUT là GPIO17
   analyzer (CSV có tiêu đề, CSV Saleae, VCD sigrok).
 - Bản bắt độ trễ phải bắt đầu từ lúc bắt đầu kịch bản `heat`: điểm dừng I2C thứ `cross_write_index`
   là lệnh ghi DAC vượt ngưỡng.
+
+## License
+
+MIT, see `../LICENSE`.

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_LA_ANALYZE_H
 #define PI_LA_ANALYZE_H
 #include <stddef.h>

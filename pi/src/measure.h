@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_MEASURE_H
 #define PI_MEASURE_H
 #include <stddef.h>

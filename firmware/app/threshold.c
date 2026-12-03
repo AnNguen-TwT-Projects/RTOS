@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include "threshold.h"
 
 void th_init(th_t *t, int16_t high_centi, int16_t hyst_centi) {

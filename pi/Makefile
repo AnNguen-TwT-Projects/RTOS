@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Build the HIL runner on the Raspberry Pi:   make   ->   ./hil
 # Host tests (any machine with gcc):          make test
 CC ?= gcc

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PI_PLATFORM_H
 #define PI_PLATFORM_H
 /* Linux-only back ends for the injectable interfaces. Built on the Pi, not by the host tests. */
