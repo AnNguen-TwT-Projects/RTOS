@@ -32,12 +32,46 @@ int w25q_hal_init(void);
 
 echo_stats_t g_echo_stats;
 
+/* USART2 receive: the ISR drains the data register into a ring buffer so no byte is lost
+ * between task_comm runs (the 1-byte hardware buffer overruns at 87 us/byte otherwise). */
+#define RX_RING 256u
+static volatile uint8_t rx_ring[RX_RING];
+static volatile uint16_t rx_head, rx_tail;
+volatile uint32_t g_rx_bytes, g_rx_ore, g_rx_drop;   /* not static: read over ST-Link */
+
+void USART2_IRQHandler(void) {
+    uint32_t sr = USART2->SR;
+    if (sr & (USART_SR_RXNE | USART_SR_ORE)) {
+        uint8_t b = (uint8_t)USART2->DR;             /* reading DR also clears ORE */
+        if (sr & USART_SR_ORE) g_rx_ore++;
+        if (sr & USART_SR_RXNE) {
+            g_rx_bytes++;
+            uint16_t next = (uint16_t)((rx_head + 1u) % RX_RING);
+            if (next != rx_tail) { rx_ring[rx_head] = b; rx_head = next; } else g_rx_drop++;
+        }
+    }
+}
+
+static bool rx_get(uint8_t *b) {
+    if (rx_tail == rx_head) return false;
+    *b = rx_ring[rx_tail]; rx_tail = (uint16_t)((rx_tail + 1u) % RX_RING);
+    return true;
+}
+
 typedef struct { sample_t s; bool alert; uint32_t t_cross, t_alert; } out_item_t;
 
 static osMessageQueueId_t q_raw, q_out, q_store, q_alert;
 static osMutexId_t spi_mtx;
 static osEventFlagsId_t alive;
-static volatile uint16_t adc_buf;
+/* Oversampling: TIM2 triggers 16 conversions per 10 ms sample; DMA fills adc_buf and the
+ * transfer-complete callback averages them. Raw ADC noise here is white (~5 LSB rms), so x16
+ * cuts it about 4x without changing the 100 Hz sample rate or the moving average (PIPE_WINDOW). */
+#define ADC_OVERSAMPLE 16u
+static volatile uint16_t adc_buf[ADC_OVERSAMPLE];
+#define ADC_TRIM 2u                           /* conversions dropped at each end before averaging */
+volatile uint16_t g_adc_avg;                  /* not static: read over ST-Link */
+volatile uint16_t g_adc_spread_max;           /* largest max-min inside one 16-conversion window */
+volatile uint32_t g_adc_glitch;               /* windows whose spread exceeded 100 counts */
 static volatile uint32_t acq_seq, acq_dropped;
 static volatile bool streaming, loading;
 static sl_t g_log;
@@ -47,7 +81,24 @@ static uint32_t now_us(void) { return __HAL_TIM_GET_COUNTER(&htim5); }
 /* ADC DMA transfer-complete: runs once per 10 ms TIM2 trigger. */
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *h) {
     if (h != &hadc1) return;
-    raw_sample_t r = { acq_seq++, now_us(), adc_buf };
+    /* Trimmed mean: copy, sort (insertion), drop the 2 lowest and 2 highest, average the middle 12.
+     * Rejects one or two bad conversions in a window that a plain mean would pass straight through
+     * (seen as a +4 degC single-sample outlier about every 0.26 s). */
+    uint16_t v[ADC_OVERSAMPLE];
+    for (uint32_t i = 0; i < ADC_OVERSAMPLE; i++) v[i] = adc_buf[i];
+    for (uint32_t i = 1; i < ADC_OVERSAMPLE; i++) {
+        uint16_t x = v[i]; uint32_t j = i;
+        while (j > 0 && v[j - 1] > x) { v[j] = v[j - 1]; j--; }
+        v[j] = x;
+    }
+    uint16_t spread = (uint16_t)(v[ADC_OVERSAMPLE - 1] - v[0]);
+    if (spread > g_adc_spread_max) g_adc_spread_max = spread;
+    if (spread > 100u) g_adc_glitch++;            /* normal spread is ~30 counts */
+    uint32_t sum = 0;
+    for (uint32_t i = ADC_TRIM; i < ADC_OVERSAMPLE - ADC_TRIM; i++) sum += v[i];
+    uint32_t n_mid = ADC_OVERSAMPLE - 2u * ADC_TRIM;
+    g_adc_avg = (uint16_t)((sum + n_mid / 2u) / n_mid);
+    raw_sample_t r = { acq_seq++, now_us(), g_adc_avg };
     if (osMessageQueuePut(q_raw, &r, 0, 0) != osOK) acq_dropped++;
 }
 
@@ -152,7 +203,7 @@ static void task_comm(void *a) {
     prof_init(&g_prof_switch); prof_init(&g_prof_tick_period);
     for (;;) {
         uint32_t c2 = dwt_cycles();
-        while (HAL_UART_Receive(&huart2, &b, 1, 0) == HAL_OK) {
+        while (rx_get(&b)) {
             if (frame_feed(&fp, b, &f)) { g_echo_stats.rx_ok++; handle(&f); }
             if (fp.crc_errors != crc_seen) { g_echo_stats.crc_errors += fp.crc_errors - crc_seen; crc_seen = fp.crc_errors; }
         }
@@ -182,6 +233,19 @@ void app_start(void) {
     osThreadAttr_t cm = { .name = "comm", .priority = osPriorityLow, .stack_size = 1536 };
     osThreadNew(task_acquire, NULL, &hi); osThreadNew(task_process, NULL, &pr);
     osThreadNew(task_store, NULL, &st); osThreadNew(task_load, NULL, &ld); osThreadNew(task_comm, NULL, &cm);
-    HAL_ADC_Start_DMA(&hadc1, (uint32_t *)&adc_buf, 1);
+    __HAL_UART_ENABLE_IT(&huart2, UART_IT_RXNE);
+    HAL_NVIC_SetPriority(USART2_IRQn, 6, 0);   /* ISR calls no RTOS API; 6 keeps it below the kernel limit anyway */
+    HAL_NVIC_EnableIRQ(USART2_IRQn);
+    /* TIM2 base is 84 MHz: /84 -> 1 MHz, period 625 -> 1.6 kHz = 16 triggers per 10 ms sample.
+     * Load the new prescaler/period (the timer is still stopped) before the ADC is armed. */
+    __HAL_TIM_SET_PRESCALER(&htim2, 83u);
+    __HAL_TIM_SET_AUTORELOAD(&htim2, 624u);
+    htim2.Instance->EGR = TIM_EGR_UG;
+    /* CubeMX left DMA memory increment off (fine for 1 sample); with 16 it must step through adc_buf,
+     * otherwise every conversion overwrites adc_buf[0] and the average is value/16. The stream is not
+     * running yet, so re-initialising it here is safe. */
+    hadc1.DMA_Handle->Init.MemInc = DMA_MINC_ENABLE;
+    HAL_DMA_Init(hadc1.DMA_Handle);
+    HAL_ADC_Start_DMA(&hadc1, (uint32_t *)adc_buf, ADC_OVERSAMPLE);
     HAL_TIM_Base_Start(&htim5); HAL_TIM_Base_Start(&htim2);
 }

@@ -80,7 +80,7 @@ Flags: bit 0 alarm, bit 1 sensor fault, bit 2 queue overflow. All integers are l
 
 ## Status
 
-The firmware logic and the Pi logic are covered by host tests and pass. Not yet verified on hardware: `firmware/rtos/tasks.c` and `firmware/drivers/w25q_hal.c` (never compiled against the HAL), and the Pi `platform/*.c` back ends (never compiled on Linux). Echo frame types `0x16`/`0x17`, the MCP4725 address and the logic-analyzer file formats are assumptions awaiting confirmation.
+The firmware logic and the Pi logic are covered by host tests and pass. Not yet verified on hardware: `firmware/rtos/app_tasks.c` and `firmware/drivers/w25q_hal.c` (never compiled against the HAL), and the Pi `platform/*.c` back ends (never compiled on Linux). Echo frame types `0x16`/`0x17`, the MCP4725 address and the logic-analyzer file formats are assumptions awaiting confirmation.
 
 ## License
 

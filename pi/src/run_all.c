@@ -5,6 +5,7 @@
  * Linux only (needs the files in platform/); the logic lives in the other files of src/ and is
  * host-tested. */
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +33,7 @@ static int parse_args(int argc, char **argv, args_t *a) {
     a->dac_mode = 1; a->out_dir = "hil-results"; a->port = "/dev/serial0"; a->gpiochip = "/dev/gpiochip0";
     a->alert_pin = 17; a->i2c_bus = 1; a->dac_addr = 0x60;
     a->bert_frames = 4000; a->bert_size = 32; a->bert_seed = 1;
-    a->scenarios = "steady,heat,cool,hover,disturb,unplug";
+    a->scenarios = NULL;   /* default depends on --mode, chosen after parsing */
     long rx = -1, crc = -1;
     for (int i = 1; i < argc; i++) {
         const char *k = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -55,6 +56,9 @@ static int parse_args(int argc, char **argv, args_t *a) {
         else { fprintf(stderr, "tham số lạ: %s\n", k); return -1; }
         i++;
     }
+    /* DAC mode runs every scenario; with a real LM35, heat/cool/hover need heating the sensor, so they are DAC-only. */
+    if (!a->scenarios)
+        a->scenarios = a->dac_mode ? "steady,heat,cool,hover,disturb,unplug" : "steady,disturb,unplug";
     if (rx >= 0 && crc >= 0) { a->has_stm = 1; a->stm_rx_ok = rx; a->stm_crc_err = crc; }
     return 0;
 }
@@ -80,6 +84,48 @@ static void add_checks(const char *prefix, const results_t *r) {
         checks[n_checks] = tmp[i];
         snprintf(checks[n_checks].name, sizeof checks[n_checks].name, "%s:%s", prefix, tmp[i].name);
         n_checks++;
+    }
+}
+
+static void add_check(const char *scn, const char *nm, int pass, const char *fmt, ...)
+    __attribute__((format(printf, 4, 5)));
+static void add_check(const char *scn, const char *nm, int pass, const char *fmt, ...) {
+    if (n_checks >= MAX_CHECKS) return;
+    check_t *c = &checks[n_checks++];
+    snprintf(c->name, sizeof c->name, "%s:%s", scn, nm);
+    c->pass = pass;
+    va_list ap; va_start(ap, fmt);
+    vsnprintf(c->detail, sizeof c->detail, fmt, ap);
+    va_end(ap);
+}
+
+/* Per-scenario criteria from the plan ("Sáu kịch bản nhiệt độ"). noise_p2p and the alert latency are
+ * not generic: they only mean something for a steady signal and for the heat ramp respectively. */
+static void scenario_checks(const char *name, const run_result_t *rr) {
+    if (strcmp(name, "unplug")) {
+        /* Without a real signal every statistic above is vacuous (noise of an empty set is 0), so the
+         * run must actually contain mostly valid samples. */
+        size_t valid = rr->n_samples >= rr->fault_samples ? rr->n_samples - rr->fault_samples : 0;
+        add_check(name, "valid_samples", rr->n_samples > 0 && valid * 100 >= rr->n_samples * 95,
+                  "%zu / %zu mẫu hợp lệ (cần ≥ 95%%)", valid, rr->n_samples);
+    }
+    if (!strcmp(name, "steady")) {
+        add_check(name, "no_alert", rr->alerts == 0, "%zu cảnh báo (phải 0)", rr->alerts);
+    } else if (!strcmp(name, "heat")) {
+        add_check(name, "alert_present", rr->alerts >= 1, "%zu khung ALERT (cần ≥ 1)", rr->alerts);
+    } else if (!strcmp(name, "cool")) {
+        int off = rr->n_samples && !(rr->samples[rr->n_samples - 1].flags & FLAG_ALARM);
+        add_check(name, "alarm_off_at_end", off, "cảnh báo %s ở mẫu cuối; %zu lần đổi trạng thái",
+                  off ? "đã tắt" : "còn bật", rr->alarm_changes);
+    } else if (!strcmp(name, "hover")) {
+        add_check(name, "no_flicker", rr->alarm_changes <= 2, "%zu lần đổi trạng thái cảnh báo (≤ 2)",
+                  rr->alarm_changes);
+    } else if (!strcmp(name, "disturb")) {
+        add_check(name, "no_false_alert", rr->alerts == 0, "%zu cảnh báo giả (phải 0)", rr->alerts);
+    } else if (!strcmp(name, "unplug")) {
+        int ok = rr->n_samples && rr->fault_samples * 100 >= rr->n_samples * 95;
+        add_check(name, "fault_flagged", ok, "%zu / %zu mẫu có cờ lỗi (cần ≥ 95%%)",
+                  rr->fault_samples, rr->n_samples);
     }
 }
 
@@ -137,8 +183,9 @@ int main(int argc, char **argv) {
         if (rc) { fprintf(stderr, "kịch bản %s lỗi (mã %d)\n", name, rc); return 2; }
         results_t r; memset(&r, 0, sizeof r);
         r.has_period = 1; r.period = rr.period;
-        r.has_temp = 1; r.temp = rr.temp;
-        r.has_alert_latency = 1; r.alert_latency_valid = rr.alert_latency_valid; r.alert_latency_us = rr.alert_latency_us;
+        r.has_temp = !strcmp(name, "steady"); r.temp = rr.temp;          /* noise only when the input is steady */
+        r.has_alert_latency = !strcmp(name, "heat");                       /* latency is defined for the heat ramp */
+        r.alert_latency_valid = rr.alert_latency_valid; r.alert_latency_us = rr.alert_latency_us;
         if (!strcmp(name, "steady")) {
             if (a.has_ref) {
                 r.has_ref_error = 1; r.ref_error_valid = 1;
@@ -151,8 +198,16 @@ int main(int argc, char **argv) {
         if (!strcmp(name, "heat") && a.la_csv) {
             la_capture_t cap;
             r.has_la = 1;
+            /* The capture file only exists once the operator stops the recording and exports it. */
+            printf("\n[heat] XONG. Dừng thu logic analyzer, xuất CSV, chép sang Pi thành:\n  %s\nrồi nhấn Enter ở đây để phân tích...\n",
+                   a.la_csv);
+            fflush(stdout);
+            { int ch; while ((ch = getchar()) != '\n' && ch != EOF) { } }
             if (la_read_capture(a.la_csv, &cap) == 0) {
-                r.la_valid = la_alert_latency_from_capture(&cap, rr.cross_write_index, &r.la_latency_s);
+                r.la_valid = la_alert_latency_from_capture(
+                    &cap, rr.cross_write_index >= 0 ? rr.cross_write_index + 1 : -1, &r.la_latency_s);
+                /* +1: the runner writes one preset value before START, so it is I2C write #0 in the capture
+                 * (capture only the heat run: start recording before launching hil with --scenarios heat). */
                 la_free(&cap);
             } else {
                 fprintf(stderr, "không đọc được %s\n", a.la_csv);
@@ -160,6 +215,7 @@ int main(int argc, char **argv) {
             }
         }
         add_checks(name, &r);
+        scenario_checks(name, &rr);
         if (rr.edge_valid && !rr.edge_ok && n_checks < MAX_CHECKS) {
             snprintf(checks[n_checks].name, sizeof checks[n_checks].name, "%s:alert_edge", name);
             checks[n_checks].pass = 0;

@@ -8,6 +8,8 @@
 #include "waveforms.h"
 
 #define SETTLE_MS 500
+#define PRESET_MS 200
+#define UNPLUG_MARGIN_S 5   /* LM35 mode: time to pull the sensor out before recording starts */   /* DAC parked on the first waveform value before START (flushes the STM32 filter) */
 
 void runner_free(run_result_t *r) { free(r->samples); r->samples = NULL; r->n_samples = 0; }
 
@@ -79,6 +81,12 @@ int runner_run_scenario(link_t *l, const gpio_ops_t *gpio, const char *name, run
     const scenario_t *sc = scenario_find(name);
     if (!sc) return RUN_ERR_UNKNOWN;
     printf("[%s] %s (%d s). Kiểm: %s\n", sc->name, sc->thao_tac, sc->duration_s, sc->kiem);
+    if (!strcmp(name, "unplug")) {
+        /* Operator margin: the unplug is done by hand, so give time to pull the sensor out before recording. */
+        printf("[unplug] RÚT LM35 NGAY BÂY GIỜ — bắt đầu ghi sau %d giây, giữ rút đến khi có dòng KẾT QUẢ.\n", UNPLUG_MARGIN_S);
+        fflush(stdout);
+        l->clk.sleep_ms(l->clk.ctx, UNPLUG_MARGIN_S * 1000);
+    }
     gpio->clear(gpio->ctx);
     link_send(l, FRAME_CMD_START, NULL, 0);
     items_t a = {0};
@@ -98,6 +106,19 @@ int runner_run_dac_scenario(link_t *l, const gpio_ops_t *gpio, mcp4725_t *dac, c
                             run_result_t *out) {
     wf_t w;
     if (wf_build(&w, name)) return RUN_ERR_UNKNOWN;
+    /* The STM32 filters continuously, even before START. Park the DAC on the scenario's first value and
+     * let the moving average and the RC input settle, otherwise the first samples still carry whatever
+     * level the DAC was left at by the previous scenario/run. */
+    if (w.n) {
+        int p_rc = mcp4725_write_centi(dac, w.pts[0].centi);
+        if (p_rc != DAC_OK) { wf_free(&w); return p_rc; }
+        l->clk.sleep_ms(l->clk.ctx, PRESET_MS);
+        /* Frames still in flight when the previous scenario sent STOP are sitting in the serial buffer;
+         * read and discard them so they are not mistaken for a gap in this run's sequence numbers. */
+        items_t stale = {0};
+        (void)drain(l, &stale);
+        free(stale.v);
+    }
     gpio->clear(gpio->ctx);
     link_send(l, FRAME_CMD_START, NULL, 0);
     items_t a = {0};

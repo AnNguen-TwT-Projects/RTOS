@@ -11,7 +11,7 @@
 
 #define PIPE_HIGH_CENTI 5000
 #define PIPE_HYST_CENTI 200
-#define PIPE_WINDOW     8
+#define PIPE_WINDOW     4   /* 4-sample average: ~15 ms lag on a ramp (was 8 = ~35 ms; alert latency target 50 ms) */
 
 typedef struct { uint32_t seq, t_us; uint16_t raw; } raw_sample_t;
 

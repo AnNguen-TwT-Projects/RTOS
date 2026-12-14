@@ -36,7 +36,7 @@ static void test_run_dac_scenario_unplug(void) {
     fgpio_t g = {0}; gpio_ops_t gp = { fg_clear, fg_edges, &g };
     run_result_t r;
     CHECK_EQ_INT(runner_run_dac_scenario(l, &gp, &dac, "unplug", &r), 0);
-    CHECK_EQ_INT(d.calls, 1000);
+    CHECK_EQ_INT(d.calls, 1001);                  /* 1000 waveform points + 1 preset before START */
     int allzero = 1; for (int i = 0; i < d.calls; i++) allzero &= d.codes[i] == 0;
     CHECK(allzero);
     CHECK_EQ_INT(r.setpoint_mean, 0); CHECK_EQ_INT(r.period.dropped, 0);

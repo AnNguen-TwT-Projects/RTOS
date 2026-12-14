@@ -2,3 +2,4 @@ firmware/tests/build/
 pi/tests/build/
 pi/hil
 pi/hil.exe
+firmware/cubemx/build/
