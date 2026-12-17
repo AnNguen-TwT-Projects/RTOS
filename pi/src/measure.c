@@ -38,7 +38,9 @@ void temp_stats(const int *temps, size_t n, temp_stats_t *out) {
 long ref_error(long mean_centi, long ref_centi) { return labs(mean_centi - ref_centi); }
 
 long alert_latency_us(uint32_t t_cross_us, uint32_t t_alert_us) {
-    return (long)((int64_t)t_alert_us - (int64_t)t_cross_us);
+    /* Same 32-bit counter as period_stats: subtract in uint32_t so a wrap between the two stamps still
+     * gives the true latency; the int32_t cast keeps a (bogus) alert-before-cross negative. */
+    return (long)(int32_t)(t_alert_us - t_cross_us);
 }
 
 int edge_after_alert_ok(int64_t t_edge_ns, int64_t t_frame_ns, int max_ms) {

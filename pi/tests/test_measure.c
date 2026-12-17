@@ -32,11 +32,16 @@ static void test_temp_stats(void) {
 }
 static void test_ref_error(void) { CHECK_EQ_INT(ref_error(2530, 2500), 30); CHECK_EQ_INT(ref_error(2470, 2500), 30); }
 static void test_alert_latency(void) { CHECK_EQ_INT(alert_latency_us(1000, 31000), 30000); }
+static void test_alert_latency_counter_wrap(void) {
+    /* cross just before the 2^32 wrap, alert just after: 30 ms, not -4.29e9 us. */
+    CHECK_EQ_INT(alert_latency_us(4294957296u, 20000u), 30000);
+    CHECK_EQ_INT(alert_latency_us(31000, 1000), -30000);
+}
 static void test_edge_after_alert(void) {
     CHECK(edge_after_alert_ok(1000000000LL, 1020000000LL, 100));
     CHECK(!edge_after_alert_ok(1020000000LL, 1000000000LL, 100));
     CHECK(!edge_after_alert_ok(1000000000LL, 1150000000LL, 100));
 }
 TEST_MAIN(RUN(test_period_stats_ideal); RUN(test_period_stats_jitter); RUN(test_period_stats_counter_wrap); RUN(test_dropped_from_seq_gap);
-          RUN(test_temp_stats); RUN(test_ref_error); RUN(test_alert_latency);
+          RUN(test_temp_stats); RUN(test_ref_error); RUN(test_alert_latency); RUN(test_alert_latency_counter_wrap);
           RUN(test_edge_after_alert);)
