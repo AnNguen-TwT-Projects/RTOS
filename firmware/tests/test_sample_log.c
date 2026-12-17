@@ -77,6 +77,13 @@ static void test_corrupt_record_skipped(void) {
         sl_read(&l2, i, &o); CHECK(same(&o, &e));
     }
 }
-TEST_MAIN(RUN(test_append_and_read); RUN(test_reinit_recovers);
+static void test_uninitialised_log_refuses(void) {   /* flash init failed at boot */
+    sl_t l = {0}; sample_t s = mk(1), o;
+    CHECK(sl_append(&l, &s) != 0);
+    CHECK(sl_read(&l, 0, &o) != 0);
+    CHECK_EQ_INT(sl_count(&l), 0);
+}
+
+TEST_MAIN(RUN(test_append_and_read); RUN(test_reinit_recovers); RUN(test_uninitialised_log_refuses);
           RUN(test_power_loss_mid_write); RUN(test_wrap_overwrites_oldest);
           RUN(test_corrupt_record_skipped);)

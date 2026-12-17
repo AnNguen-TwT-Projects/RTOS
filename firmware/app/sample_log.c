@@ -60,6 +60,7 @@ int sl_init(sl_t *l, const flash_ops_t *ops, uint32_t sectors) {
 
 int sl_append(sl_t *l, const sample_t *s) {
     uint8_t r[SL_RECORD_SIZE];
+    if (!l->ops || slots(l) == 0) return -1;   /* flash init failed: sl_init never ran */
     for (uint32_t tries = 0; ; tries++) {
         if (tries > slots(l)) return -1;
         uint32_t slot = l->next_slot;
