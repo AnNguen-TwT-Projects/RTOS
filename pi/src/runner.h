@@ -27,6 +27,7 @@ typedef struct {
     size_t alerts, alarm_changes, fault_samples;
     int alert_latency_valid; long alert_latency_us;
     int edge_valid, edge_ok;                         /* edge_valid = an ALERT frame was seen */
+    size_t edge_count; long edge_delta_us;           /* diagnostics: GPIO edges seen; frame_rx - first edge */
     /* DAC runs only */
     int setpoint_mean;                               /* mean setpoint of the last 20 % of points */
     int tail_valid; int tail_mean_reported;          /* mean reported over the same tail */

@@ -10,7 +10,9 @@ void period_stats(const uint32_t *t_us, const uint32_t *seq, size_t n, period_st
         if (gap > 1) {
             out->dropped += (long)(gap - 1);
         } else if (gap == 1) {
-            long long d = (long long)t_us[i] - (long long)t_us[i - 1];
+            /* t_us is a free-running 32-bit counter that wraps every 71.6 min: subtract in uint32_t so the
+             * difference stays correct across the wrap. */
+            long long d = (long long)(uint32_t)(t_us[i] - t_us[i - 1]);
             sum += d; cnt++;
             long long j = llabs(d - NOMINAL_PERIOD_US);
             if (j > out->max_jitter_us) out->max_jitter_us = (long)j;

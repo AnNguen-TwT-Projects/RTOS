@@ -219,7 +219,13 @@ int main(int argc, char **argv) {
         if (rr.edge_valid && !rr.edge_ok && n_checks < MAX_CHECKS) {
             snprintf(checks[n_checks].name, sizeof checks[n_checks].name, "%s:alert_edge", name);
             checks[n_checks].pass = 0;
-            snprintf(checks[n_checks].detail, sizeof checks[n_checks].detail, "cạnh ALERT_OUT không khớp khung ALERT");
+            if (rr.edge_count == 0)
+                snprintf(checks[n_checks].detail, sizeof checks[n_checks].detail,
+                         "không thấy cạnh lên ALERT_OUT nào (chân có thể đã ở mức cao từ trước khi START)");
+            else
+                snprintf(checks[n_checks].detail, sizeof checks[n_checks].detail,
+                         "%zu cạnh lên; khung ALERT đến %+ld µs so với cạnh đầu (cần 0..100000 µs)",
+                         rr.edge_count, rr.edge_delta_us);
             n_checks++;
         }
         add_samples(&rr);

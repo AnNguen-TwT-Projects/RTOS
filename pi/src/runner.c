@@ -72,6 +72,8 @@ int runner_summarize(const item_t *items, size_t n, const gpio_ops_t *gpio, run_
         size_t ne = gpio->rising_edges(gpio->ctx, edges, 16);
         out->edge_valid = 1;
         out->edge_ok = ne ? edge_after_alert_ok(edges[0], alert.rx_ns, 100) : 0;
+        out->edge_count = ne;
+        if (ne) out->edge_delta_us = (long)((alert.rx_ns - edges[0]) / 1000);
     }
     free(t); free(seq); free(valid);
     return 0;
